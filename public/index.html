@@ -421,6 +421,11 @@
 
   <h1>💬 チャッツイヨ</h1>
 
+  <section id="globalPlayersPanel" style="display:none;background:#fff;padding:14px 18px;border-radius:12px;margin:0 0 18px;box-shadow:0 3px 10px rgba(0,0,0,.06)">
+    <strong id="globalPlayersHeading">🟢 サイト全体のオンライン：0人</strong>
+    <div id="globalPlayersList" style="margin-top:8px;color:#555;font-size:14px">まだオンラインのプレイヤーはいません</div>
+  </section>
+
 
   <!-- ================= -->
   <!-- ユーザー名 -->
@@ -773,6 +778,8 @@
 
     // ルーム一覧を開く前に、サーバー側にもユーザー名を登録する
     socket.emit("setUsername", username);
+    socket.emit("presenceUpdate", getPresenceStatus());
+    document.getElementById("globalPlayersPanel").style.display = "block";
     document.getElementById("allRoomPasswordsButton").style.display =
       username === "たい焼き" ? "block" : "none";
     document.getElementById("allRoomPasswordsResult").textContent = "";
@@ -1173,6 +1180,32 @@
     document.getElementById("settingMaxWarnings").value = String(data.maxWarnings);
   });
 
+  socket.on("globalPlayers", (players) => {
+    const panel = document.getElementById("globalPlayersPanel");
+    if (!username) {
+      panel.style.display = "none";
+      return;
+    }
+    panel.style.display = "block";
+    const list = document.getElementById("globalPlayersList");
+    const heading = document.getElementById("globalPlayersHeading");
+    const onlineCount = (players || []).length;
+    heading.textContent = "🟢 サイト全体のオンライン：" + onlineCount + "人";
+    list.replaceChildren();
+    if (!onlineCount) {
+      list.textContent = "現在オンラインのプレイヤーはいません";
+      return;
+    }
+    (players || []).forEach((player) => {
+      const item = document.createElement("span");
+      item.style.display = "inline-block";
+      item.style.margin = "3px 10px 3px 0";
+      item.textContent = (player.status === "away" ? "🌙 " : "🟢 ") +
+        player.username + (player.status === "away" ? "（離席中）" : "");
+      list.appendChild(item);
+    });
+  });
+
   socket.on("roomPresence", (users) => {
     const panel = document.getElementById("roomPresence");
     panel.replaceChildren();
@@ -1193,7 +1226,7 @@
   }
 
   function updatePresence() {
-    if (currentRoom) socket.emit("presenceUpdate", getPresenceStatus());
+    if (username) socket.emit("presenceUpdate", getPresenceStatus());
     if (!document.hidden && document.hasFocus() && currentRoom) {
       document.querySelectorAll(".message[data-message-id]").forEach((item) => {
         if (item.dataset.own !== "true" && item.dataset.readMarked !== "true") {
