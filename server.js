@@ -36,6 +36,18 @@ function broadcastPresence(roomName) {
   io.to(roomName).emit("roomPresence", presence);
 }
 
+function broadcastGlobalPlayers() {
+  const players = new Map();
+  for (const member of io.sockets.sockets.values()) {
+    const username = String(member.username || "").trim();
+    if (!username) continue;
+    const status = member.presenceStatus === "away" ? "away" : "online";
+    const existing = players.get(username);
+    if (!existing || status === "online") players.set(username, { username, status });
+  }
+  io.emit("globalPlayers", Array.from(players.values()).sort((a, b) => a.username.localeCompare(b.username, "ja")));
+}
+
 function defaultRoomSettings() {
   return { password: "", profanityFilter: false, sexualFilter: false, maxWarnings: 3 };
 }
@@ -155,6 +167,8 @@ io.on("connection", (socket) => {
     const cleanName = String(name || "").trim();
     recordNameHistory(cleanName);
     socket.username = cleanName;
+    socket.presenceStatus = "online";
+    broadcastGlobalPlayers();
   });
 
   socket.on("getNameHistory", () => {
@@ -227,9 +241,9 @@ io.on("connection", (socket) => {
   });
 
   socket.on("presenceUpdate", (status) => {
-    if (!socket.room) return;
     socket.presenceStatus = status === "away" ? "away" : "online";
-    broadcastPresence(socket.room);
+    broadcastGlobalPlayers();
+    if (socket.room) broadcastPresence(socket.room);
   });
 
   socket.on("markMessageRead", (messageId) => {
@@ -278,8 +292,10 @@ io.on("connection", (socket) => {
     }
 
     socket.username = username;
+    socket.presenceStatus = "online";
     socket.room = room;
     socket.join(room);
+    broadcastGlobalPlayers();
 
     const users = rooms.get(room);
     users.set(socket.id, username);
@@ -729,6 +745,7 @@ io.on("connection", (socket) => {
     } else {
       sendRoomList();
     }
+    broadcastGlobalPlayers();
     console.log("ユーザーが切断しました");
   });
 });
